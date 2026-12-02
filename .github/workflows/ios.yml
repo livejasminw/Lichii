@@ -8,7 +8,7 @@ on:
     inputs:
       runner:
         description: 'macOS runner image (try another if one is short on capacity)'
-        default: macos-26
+        default: macos-15-intel
   push:
     branches: [ios-port]
     paths-ignore: ['**.md']
@@ -22,7 +22,7 @@ env:
 
 jobs:
   ipa:
-    runs-on: ${{ github.event.inputs.runner || 'macos-26' }}
+    runs-on: ${{ github.event.inputs.runner || 'macos-15-intel' }}
     timeout-minutes: 180
     steps:
       - name: Check out source
