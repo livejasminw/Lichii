@@ -126,7 +126,17 @@ std::shared_ptr<Common::DynamicLibrary> OpenLibrary(
     return context->GetDriverLibrary();
 #else
     auto library = std::make_shared<Common::DynamicLibrary>();
-#ifdef __APPLE__
+#ifdef LICHII_IOS
+    // iOS bundles are flat: App.app/Frameworks/MoltenVK.framework/MoltenVK.
+    const auto moltenvk_framework =
+        Common::FS::GetBundleDirectory() / "Frameworks/MoltenVK.framework/MoltenVK";
+    const char* library_paths[] = {moltenvk_framework.c_str(), "@rpath/MoltenVK.framework/MoltenVK"};
+    for (const auto& library_path : library_paths) {
+        if (library->Open(library_path)) {
+            break;
+        }
+    }
+#elif defined(__APPLE__)
     const auto libvulkan_filename =
         Common::FS::GetBundleDirectory() / "Contents/Frameworks/libvulkan.1.dylib";
     const auto libmoltenvk_filename =

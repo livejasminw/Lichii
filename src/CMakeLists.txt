@@ -358,6 +358,10 @@ if (ENABLE_WEB_SERVICE)
     add_subdirectory(web_service)
 endif()
 
+if (LICHII_IOS)
+    add_subdirectory(ios)
+endif()
+
 if (ANDROID)
     add_subdirectory(android/app/src/main/jni)
     target_include_directories(lichii-android PRIVATE android/app/src/main)

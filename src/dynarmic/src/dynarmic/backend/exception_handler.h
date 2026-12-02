@@ -19,9 +19,9 @@ namespace Dynarmic::Backend::X64 {
 class BlockOfCode;
 }  // namespace Dynarmic::Backend::X64
 #elif defined(ARCHITECTURE_arm64)
-namespace oaknut {
-class CodeBlock;
-}  // namespace oaknut
+namespace Dynarmic::Backend::Arm64 {
+class JitCodeBlock;
+}  // namespace Dynarmic::Backend::Arm64
 #elif defined(ARCHITECTURE_riscv64)
 namespace Dynarmic::Backend::RV64 {
 class CodeBlock;
@@ -65,7 +65,7 @@ public:
 #if defined(ARCHITECTURE_x86_64)
     void Register(X64::BlockOfCode& code);
 #elif defined(ARCHITECTURE_arm64)
-    void Register(oaknut::CodeBlock& mem, std::size_t mem_size);
+    void Register(Arm64::JitCodeBlock& mem, std::size_t mem_size);
 #elif defined(ARCHITECTURE_riscv64)
     void Register(RV64::CodeBlock& mem, std::size_t mem_size);
 #elif defined(ARCHITECTURE_loongarch64)

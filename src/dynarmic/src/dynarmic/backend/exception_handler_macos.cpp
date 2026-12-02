@@ -37,7 +37,7 @@ using dynarmic_thread_state_t = x86_thread_state64_t;
 
 #elif defined(ARCHITECTURE_arm64)
 
-#    include <oaknut/code_block.hpp>
+#    include "dynarmic/backend/arm64/jit_code_block.h"
 #    define mig_external extern "C"
 #    include "dynarmic/backend/arm64/mig/mach_exc_server.h"
 
@@ -281,8 +281,8 @@ void ExceptionHandler::Register(X64::BlockOfCode& code) {
     impl = std::make_unique<Impl>(code_begin, code_end);
 }
 #elif defined(ARCHITECTURE_arm64)
-void ExceptionHandler::Register(oaknut::CodeBlock& mem, std::size_t size) {
-    const u64 code_begin = std::bit_cast<u64>(mem.ptr());
+void ExceptionHandler::Register(Arm64::JitCodeBlock& mem, std::size_t size) {
+    const u64 code_begin = std::bit_cast<u64>(mem.xptr());
     const u64 code_end = code_begin + size;
     impl = std::make_unique<Impl>(code_begin, code_end);
 }

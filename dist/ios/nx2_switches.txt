@@ -1,0 +1,38 @@
+# Switch NX2 - iOS defaults, tuned for iPhone Duo (A20 Pro: 2 performance + 4 efficiency
+# cores, 7-core GPU, 12 GB RAM, 2670x1878 inner display).
+# One NAME=VALUE per line. Lines starting with # are ignored.
+# This copy ships inside the app. To change a value, put the line in nx2_switches.txt in
+# On My iPhone > Lichii (the app's Documents folder): that copy wins. Restart the game after editing.
+
+# --- GPU threading (same as desktop) ---
+# Run GPU method/macro execution on the back thread (up to +54% FPS on desktop).
+EDEN_NX2_SPLIT=2
+
+# Batch GPU fence syncpoints: fewer driver calls, smoother frametimes. Metal command buffer
+# submission through MoltenVK is costlier than on desktop drivers, so this matters more here.
+EDEN_NX2_FENCE_BATCH=1
+
+# --- CPU ---
+# Don't busy-wait on idle guest cores (also the built-in iOS default). Spinning holds a
+# performance core awake and the phone throttles within minutes.
+EDEN_NX2_IDLE_SPIN_US=0
+
+# --- Frame pacing ---
+# Cap games with an unlocked frame rate at 30 fps. Sustained 30 beats 40-and-throttling on a
+# phone; games that lock their own frame rate are unaffected. Set 0 to remove the cap.
+EDEN_NX2_FPS_LIMIT=30
+
+# Present overlap: leave per title (Ocarina of Time uses 1 = overlap with the previous frame).
+#EDEN_NX2_FRAMES_AHEAD=1
+
+# --- Memory ---
+# Keep buffer downloads off (default): copying back buffers the CPU never reads costs FPS
+# and, on a unified-memory phone, bandwidth the GPU needs.
+#EDEN_NX2_BUFFER_DOWNLOADS=1
+
+# Apple GPUs decode ASTC in hardware, so textures stay ASTC and the BC3 re-compression desktop
+# cards need does not run. Nothing to set here.
+
+# --- Workarounds ---
+#EDEN_NX2_RESETFIX=0
+#EDEN_NX2_NO_REACTIVE=1

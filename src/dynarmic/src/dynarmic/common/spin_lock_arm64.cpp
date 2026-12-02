@@ -3,12 +3,14 @@
  * SPDX-License-Identifier: 0BSD
  */
 
+#include <memory>
 #include <mutex>
+#include <optional>
 
-#include <oaknut/code_block.hpp>
 #include <oaknut/oaknut.hpp>
 
 #include "dynarmic/backend/arm64/abi.h"
+#include "dynarmic/backend/arm64/jit_code_block.h"
 #include "dynarmic/common/spin_lock.h"
 
 namespace Dynarmic {
@@ -38,12 +40,12 @@ void EmitSpinLockUnlock(oaknut::CodeGenerator& code, oaknut::XReg ptr) {
 namespace {
 
 struct SpinLockImpl {
-    SpinLockImpl();
-
     void Initialize();
 
-    oaknut::CodeBlock mem;
-    oaknut::CodeGenerator code;
+    // Allocated on first use, not at static init: on iOS the block needs JIT, which the
+    // debugger grants after launch.
+    std::unique_ptr<Backend::Arm64::JitCodeBlock> mem;
+    std::optional<oaknut::CodeGenerator> code;
 
     void (*lock)(volatile int*);
     void (*unlock)(volatile int*);
@@ -52,23 +54,21 @@ struct SpinLockImpl {
 std::once_flag flag;
 SpinLockImpl impl;
 
-SpinLockImpl::SpinLockImpl()
-        : mem{4096}
-        , code{mem.ptr(), mem.ptr()} {}
-
 void SpinLockImpl::Initialize() {
-    mem.unprotect();
+    mem = std::make_unique<Backend::Arm64::JitCodeBlock>(4096);
+    code.emplace(mem->wptr(), mem->xptr());
+    mem->unprotect();
 
-    lock = code.xptr<void (*)(volatile int*)>();
-    EmitSpinLockLock(code, X0);
-    code.RET();
+    lock = code->xptr<void (*)(volatile int*)>();
+    EmitSpinLockLock(*code, X0);
+    code->RET();
 
-    unlock = code.xptr<void (*)(volatile int*)>();
-    EmitSpinLockUnlock(code, X0);
-    code.RET();
+    unlock = code->xptr<void (*)(volatile int*)>();
+    EmitSpinLockUnlock(*code, X0);
+    code->RET();
 
-    mem.protect();
-    mem.invalidate_all();
+    mem->protect();
+    mem->invalidate_all();
 }
 
 }  // namespace

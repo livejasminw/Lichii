@@ -245,7 +245,8 @@ void PhysicalCore::Idle(KernelCore& kernel) {
     }();
     long long spin_us = spin_setting;
     if (spin_us < 0) {
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(LICHII_IOS)
+        // Phones: spinning keeps a performance core awake and heats the device into throttling.
         spin_us = 0;
 #else
         const KProcess* process = kernel.ApplicationProcess();

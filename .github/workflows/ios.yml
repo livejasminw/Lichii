@@ -1,0 +1,81 @@
+name: iOS
+
+# Builds the iOS core library (src/ios, docs/iOS_PORT.md). App packaging (.ipa) is added once
+# the Swift shell lands; until then this checks that the core cross-compiles for iOS.
+on:
+  workflow_dispatch:
+  push:
+    branches: [ios-port]
+    paths-ignore: ['**.md']
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v5
+
+      # Host tools only. Every library is built from source for iOS (CPMUTIL_FORCE_BUNDLED):
+      # Homebrew's bottles are macOS binaries and can't link into an iOS target.
+      - name: Install host tools
+        shell: bash
+        env:
+          HOMEBREW_NO_INSTALL_CLEANUP: 1
+          HOMEBREW_NO_AUTO_UPDATE: 1
+        run: brew install ninja glslang spirv-tools ccache
+
+      - name: Restore CPM downloads
+        uses: actions/cache@v5
+        with:
+          path: .cache/cpm
+          key: cpm-ios-${{ hashFiles('cpmfile.json', 'src/dynarmic/cpmfile.json') }}
+          restore-keys: cpm-ios-
+
+      - name: Configure
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmake -S . -B build/ios -G Ninja \
+            -DCMAKE_SYSTEM_NAME=iOS \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=17.0 \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCPM_SOURCE_CACHE="$PWD/.cache/cpm" \
+            -DCPMUTIL_FORCE_BUNDLED=ON \
+            -DLICHII_USE_BUNDLED_FFMPEG=ON \
+            -DLICHII_USE_BUNDLED_MOLTENVK=ON \
+            -DDYNARMIC_TESTS=OFF \
+            -DENABLE_LSFG=OFF \
+            -DENABLE_RESHADE=OFF \
+            -DLICHII_BUILD_PLATFORM=ios-arm64 \
+            -DLICHII_BUILD_TAG=ios-${{ github.run_number }} \
+            -DUSE_CCACHE=ON
+
+      - name: Build core library
+        shell: bash
+        run: cmake --build build/ios --target lichii_ios --parallel
+
+      - name: Upload logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-build-logs
+          path: |
+            build/ios/CMakeFiles/CMakeOutput.log
+            build/ios/CMakeFiles/CMakeError.log
+            build/ios/CMakeFiles/CMakeConfigureLog.yaml
+          if-no-files-found: ignore
+
+      - name: Upload library
+        uses: actions/upload-artifact@v4
+        with:
+          name: lichii-ios-core
+          path: |
+            build/ios/src/ios/liblichii_ios.a
+            src/ios/include/lichii_ios.h
+            dist/ios/nx2_switches.txt

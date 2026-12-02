@@ -71,6 +71,16 @@ if (LICHII_STATIC_ROOM)
     set(fmt_FORCE_BUNDLED ON)
 endif()
 
+# iOS builds the core as a static library for the Swift app in src/ios (docs/iOS_PORT.md).
+if (CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    set(LICHII_IOS ON)
+    add_compile_definitions(LICHII_IOS=1)
+    foreach(opt ENABLE_QT LICHII_CMD LICHII_ROOM ENABLE_LIBUSB ENABLE_OPENGL ENABLE_UPDATE_CHECKER
+                USE_DISCORD_PRESENCE ENABLE_WEB_SERVICE LICHII_TESTS BUILD_TESTING ENABLE_DEBUG_TOOLS)
+        set(${opt} OFF CACHE BOOL "Not available on iOS" FORCE)
+    endforeach()
+endif()
+
 # qt stuff
 option(ENABLE_QT "Enable the Qt frontend" ON)
 option(ENABLE_QT_TRANSLATION "Enable translations for the Qt frontend" OFF)
@@ -560,7 +570,12 @@ endfunction()
 # Put these BEFORE EXTERNALS or Boost WILL die
 # =============================================
 
-if (APPLE)
+if (LICHII_IOS)
+    foreach(fw UIKit QuartzCore Metal IOKit CoreVideo CoreMedia Security UniformTypeIdentifiers Foundation)
+        find_library(${fw}_LIBRARY ${fw} REQUIRED)
+        list(APPEND PLATFORM_LIBRARIES ${${fw}_LIBRARY})
+    endforeach()
+elseif (APPLE)
     foreach(fw Carbon Metal Cocoa IOKit CoreVideo CoreMedia Security UniformTypeIdentifiers Foundation)
         find_library(${fw}_LIBRARY ${fw} REQUIRED)
         list(APPEND PLATFORM_LIBRARIES ${${fw}_LIBRARY})

@@ -218,6 +218,10 @@ if(ANDROID)
         android/applets/web_browser.h)
 endif()
 
+if(LICHII_IOS)
+    target_sources(common PRIVATE ios_donated_memory.cpp ios_donated_memory.h)
+endif()
+
 if(ARCHITECTURE_x86_64)
     target_sources(
         common

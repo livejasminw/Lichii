@@ -213,6 +213,8 @@ if ("arm64" IN_LIST ARCHITECTURE)
         backend/arm64/address_space.cpp
         backend/arm64/address_space.h
         backend/arm64/devirtualize.h
+        backend/arm64/jit_code_block.cpp
+        backend/arm64/jit_code_block.h
         backend/arm64/emit_arm64.cpp
         backend/arm64/emit_arm64.h
         backend/arm64/emit_arm64_a32.cpp
@@ -325,6 +327,9 @@ endif()
 
 if (WIN32)
     target_sources(dynarmic PRIVATE backend/exception_handler_windows.cpp)
+elseif (LICHII_IOS)
+    # No fastmem on iOS yet: faults reach an attached debugger before any handler here.
+    target_sources(dynarmic PRIVATE backend/exception_handler_generic.cpp)
 elseif (APPLE)
     find_path(MACH_EXC_DEFS_DIR "mach/mach_exc.defs")
     if (NOT MACH_EXC_DEFS_DIR)

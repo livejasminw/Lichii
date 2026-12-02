@@ -21,7 +21,7 @@ void ExceptionHandler::Register(X64::BlockOfCode&) {
     // Do nothing
 }
 #elif defined(ARCHITECTURE_arm64)
-void ExceptionHandler::Register(oaknut::CodeBlock&, std::size_t) {
+void ExceptionHandler::Register(Arm64::JitCodeBlock&, std::size_t) {
     // Do nothing
 }
 #elif defined(ARCHITECTURE_riscv64)

@@ -19,6 +19,7 @@
 
 #include "dynarmic/backend/arm64/emit_arm64.h"
 #include "dynarmic/backend/arm64/fastmem.h"
+#include "dynarmic/backend/arm64/jit_code_block.h"
 #include "dynarmic/interface/halt_reason.h"
 #include "dynarmic/ir/basic_block.h"
 #include "dynarmic/ir/location_descriptor.h"
@@ -89,7 +90,7 @@ protected:
     IR::Block ir_block;
     const std::size_t code_cache_size;
     u64 cache_generation = 0;
-    oaknut::CodeBlock mem;
+    JitCodeBlock mem;
     oaknut::CodeGenerator code;
 
     // A IR::LocationDescriptor will have one current CodePtr.

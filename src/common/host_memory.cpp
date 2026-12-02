@@ -25,6 +25,9 @@
 #include <sys/mman.h>
 #include <unistd.h>
 #include "common/scope_exit.h"
+#ifdef LICHII_IOS
+#include "common/ios_donated_memory.h"
+#endif
 
 #if defined(__linux__)
 #include <sys/random.h>
@@ -1049,6 +1052,17 @@ HostMemory::HostMemory(size_t backing_size_, size_t virtual_size_)
         if (backing_base == MAP_FAILED) {
             backing_base = nullptr;
         }
+    }
+    fallback_buffer = true;
+    virtual_base = nullptr;
+#elif defined(LICHII_IOS)
+    // No fastmem on iOS (docs/iOS_PORT.md): one anonymous buffer, its front backed by memory the
+    // app's helper processes donated, so those pages count against their limits instead.
+    backing_base = static_cast<u8*>(mmap(nullptr, backing_size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0));
+    if (backing_base == MAP_FAILED) {
+        backing_base = nullptr;
+    } else {
+        IosDonatedMemory::OverlayInto(backing_base, backing_size);
     }
     fallback_buffer = true;
     virtual_base = nullptr;
