@@ -1,9 +1,14 @@
 name: iOS
 
-# Builds the iOS core library (src/ios, docs/iOS_PORT.md). App packaging (.ipa) is added once
-# the Swift shell lands; until then this checks that the core cross-compiles for iOS.
+# Builds the emulator core as LichiiCore.framework (src/ios), then the Lichii app around it
+# (src/ios/app), and packages an unsigned, ldid-fakesigned Lichii.ipa for sideloading.
+# See docs/iOS_PORT.md.
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: 'macOS runner image (try another if one is short on capacity)'
+        default: macos-26
   push:
     branches: [ios-port]
     paths-ignore: ['**.md']
@@ -12,10 +17,13 @@ concurrency:
   group: ios-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  MOLTENVK_VERSION: v1.4.1
+
 jobs:
-  core:
-    runs-on: macos-15
-    timeout-minutes: 120
+  ipa:
+    runs-on: ${{ github.event.inputs.runner || 'macos-26' }}
+    timeout-minutes: 180
     steps:
       - name: Check out source
         uses: actions/checkout@v5
@@ -27,7 +35,10 @@ jobs:
         env:
           HOMEBREW_NO_INSTALL_CLEANUP: 1
           HOMEBREW_NO_AUTO_UPDATE: 1
-        run: brew install ninja glslang spirv-tools ccache
+        run: brew install ninja glslang spirv-tools ccache xcodegen ldid
+
+      - name: Show Xcode
+        run: xcodebuild -version && xcrun --sdk iphoneos --show-sdk-version
 
       - name: Restore CPM downloads
         uses: actions/cache@v5
@@ -36,7 +47,7 @@ jobs:
           key: cpm-ios-${{ hashFiles('cpmfile.json', 'src/dynarmic/cpmfile.json') }}
           restore-keys: cpm-ios-
 
-      - name: Configure
+      - name: Configure core
         shell: bash
         run: |
           set -euo pipefail
@@ -48,7 +59,7 @@ jobs:
             -DCPM_SOURCE_CACHE="$PWD/.cache/cpm" \
             -DCPMUTIL_FORCE_BUNDLED=ON \
             -DLICHII_USE_BUNDLED_FFMPEG=ON \
-            -DLICHII_USE_BUNDLED_MOLTENVK=ON \
+            -DLICHII_USE_BUNDLED_MOLTENVK=OFF \
             -DDYNARMIC_TESTS=OFF \
             -DENABLE_LSFG=OFF \
             -DENABLE_RESHADE=OFF \
@@ -56,9 +67,67 @@ jobs:
             -DLICHII_BUILD_TAG=ios-${{ github.run_number }} \
             -DUSE_CCACHE=ON
 
-      - name: Build core library
+      - name: Build core (LichiiCore.framework)
         shell: bash
         run: cmake --build build/ios --target lichii_ios --parallel
+
+      - name: Fetch MoltenVK for iOS
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL -o mvk.tar \
+            "https://github.com/KhronosGroup/MoltenVK/releases/download/${MOLTENVK_VERSION}/MoltenVK-ios.tar"
+          mkdir -p mvk && tar -xf mvk.tar -C mvk
+          find mvk -maxdepth 6 -type d -name '*.framework' | head -20
+
+      - name: Gather frameworks
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p src/ios/app/Frameworks
+          core=$(find build/ios -type d -name LichiiCore.framework | head -1)
+          test -n "$core" || { echo "LichiiCore.framework not found"; exit 1; }
+          mvk=$(find mvk -type d -path '*dynamic*' -path '*ios-arm64/*' -name MoltenVK.framework | head -1)
+          if [ -z "$mvk" ]; then
+            # Some MoltenVK packages ship the iOS dynamic library as a bare dylib: wrap it.
+            dylib=$(find mvk -path '*dynamic*' -path '*ios-arm64/*' -name 'libMoltenVK.dylib' | head -1)
+            test -n "$dylib" || { echo "No iOS dynamic MoltenVK in the package"; exit 1; }
+            mvk=mvk/MoltenVK.framework
+            mkdir -p "$mvk"
+            cp "$dylib" "$mvk/MoltenVK"
+            install_name_tool -id @rpath/MoltenVK.framework/MoltenVK "$mvk/MoltenVK"
+            /usr/libexec/PlistBuddy -c 'Add :CFBundleIdentifier string com.khronos.moltenvk' \
+              -c 'Add :CFBundleExecutable string MoltenVK' -c 'Add :CFBundlePackageType string FMWK' \
+              -c 'Add :CFBundleVersion string 1' -c 'Add :MinimumOSVersion string 17.0' \
+              -c 'Add :CFBundleSupportedPlatforms array' -c 'Add :CFBundleSupportedPlatforms:0 string iPhoneOS' \
+              "$mvk/Info.plist"
+          fi
+          echo "core: $core"; echo "moltenvk: $mvk"
+          cp -R "$core" "$mvk" src/ios/app/Frameworks/
+          du -sh src/ios/app/Frameworks/*
+
+      - name: Build app
+        shell: bash
+        working-directory: src/ios/app
+        run: |
+          set -euo pipefail
+          xcodegen generate
+          xcodebuild -project Lichii.xcodeproj -target Lichii -configuration Release \
+            -sdk iphoneos SYMROOT="$PWD/build" CODE_SIGNING_ALLOWED=NO build
+
+      - name: Package Lichii.ipa
+        shell: bash
+        working-directory: src/ios/app
+        run: |
+          set -euo pipefail
+          app=build/Release-iphoneos/Lichii.app
+          # Fakesign so the entitlements travel with the binaries; sideloading tools re-sign.
+          for f in "$app"/Frameworks/*.framework; do ldid -S "$f/$(basename "$f" .framework)"; done
+          ldid -S "$app/PlugIns/LichiiMemory.appex/LichiiMemory"
+          ldid -SLichii/Lichii.entitlements "$app/Lichii"
+          rm -rf Payload && mkdir Payload && cp -R "$app" Payload/
+          zip -qry Lichii.ipa Payload
+          ls -lh Lichii.ipa
 
       - name: Upload logs on failure
         if: failure()
@@ -71,11 +140,8 @@ jobs:
             build/ios/CMakeFiles/CMakeConfigureLog.yaml
           if-no-files-found: ignore
 
-      - name: Upload library
+      - name: Upload Lichii.ipa
         uses: actions/upload-artifact@v4
         with:
-          name: lichii-ios-core
-          path: |
-            build/ios/src/ios/liblichii_ios.a
-            src/ios/include/lichii_ios.h
-            dist/ios/nx2_switches.txt
+          name: Lichii-ipa
+          path: src/ios/app/Lichii.ipa

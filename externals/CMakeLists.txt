@@ -457,7 +457,9 @@ if (LICHII_CRASH_DUMPS AND NOT TARGET libbreakpad_client)
     endif()
 endif()
 
-if (APPLE)
+# iOS loads MoltenVK.framework from the app bundle at run time (vulkan_library.cpp); the app
+# build embeds the iOS framework, so the macOS dylib download below is skipped there.
+if (APPLE AND NOT LICHII_IOS)
     # moltenvk
     if (NOT LICHII_USE_BUNDLED_MOLTENVK)
         find_library(MOLTENVK_LIBRARY MoltenVK)

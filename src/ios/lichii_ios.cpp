@@ -70,6 +70,17 @@ LichiiResult ToResult(Core::SystemResultStatus status) {
 
 bool g_initialized = false;
 
+/// Player 1's input also drives the handheld controller (virtual gamepad port 8), because games
+/// in handheld mode read that one instead of Player 1.
+template <typename F>
+void ForPlayerPorts(int player, F&& f) {
+    constexpr std::size_t handheld_port = 8;
+    f(static_cast<std::size_t>(player));
+    if (player == 0) {
+        f(handheld_port);
+    }
+}
+
 } // namespace
 
 IosSession& IosSession::Instance() {
@@ -311,20 +322,23 @@ uint64_t lichii_get_program_id(const char* game_path) {
 }
 
 void lichii_set_button(int player, LichiiButton button, bool pressed) {
-    IosSession::Instance().Input().GetVirtualGamepad()->SetButtonState(
-        static_cast<std::size_t>(player), static_cast<int>(button), pressed);
+    auto* pad = IosSession::Instance().Input().GetVirtualGamepad();
+    ForPlayerPorts(player, [&](std::size_t port) {
+        pad->SetButtonState(port, static_cast<int>(button), pressed);
+    });
 }
 
 void lichii_set_stick(int player, int stick, float x, float y) {
-    IosSession::Instance().Input().GetVirtualGamepad()->SetStickPosition(
-        static_cast<std::size_t>(player), stick, x, y);
+    auto* pad = IosSession::Instance().Input().GetVirtualGamepad();
+    ForPlayerPorts(player, [&](std::size_t port) { pad->SetStickPosition(port, stick, x, y); });
 }
 
 void lichii_set_motion(int player, uint64_t delta_us, float gyro_x, float gyro_y, float gyro_z,
                        float accel_x, float accel_y, float accel_z) {
-    IosSession::Instance().Input().GetVirtualGamepad()->SetMotionState(
-        static_cast<std::size_t>(player), delta_us, gyro_x, gyro_y, gyro_z, accel_x, accel_y,
-        accel_z);
+    auto* pad = IosSession::Instance().Input().GetVirtualGamepad();
+    ForPlayerPorts(player, [&](std::size_t port) {
+        pad->SetMotionState(port, delta_us, gyro_x, gyro_y, gyro_z, accel_x, accel_y, accel_z);
+    });
 }
 
 void lichii_touch_down(int id, float x, float y) {
